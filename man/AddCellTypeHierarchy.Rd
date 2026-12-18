@@ -25,3 +25,7 @@ edges <- c("HSPC", "T Cells", "HSPC", "B Cells", "T Cells", "CD4 T", "T Cells", 
 bcnet <- AddCellTypeHierarchy(bcnet, edges, lambda = 1.0)
 }
 }
+\seealso{
+\code{\link{EstimateSigma2OT}} to estimate Sigma2 from data when
+  no hierarchy is available
+}

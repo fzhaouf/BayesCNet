@@ -23,7 +23,8 @@ RunBayesCNet <- function(object, window = 250000, regularization = 1e-6,
 
   # Check all required components
   if (length(object@cell_type_hierarchy) == 0) {
-    stop("Cell type hierarchy not defined. Run AddCellTypeHierarchy() first.")
+    stop("Cell type relationships (Sigma2) not defined. Run ",
+         "AddCellTypeHierarchy() or EstimateSigma2OT() first.")
   }
 
   if (nrow(object@gene_annotation) == 0) {
@@ -65,8 +66,25 @@ RunBayesCNet <- function(object, window = 250000, regularization = 1e-6,
   cell_types_vector <- cell_assignments[, ncol(cell_assignments)]
   celltypes_order <- unique(cell_types_vector)
 
-  # Get Sigma2 (prior covariance)
-  Sigma2_est <- object@cell_type_hierarchy$sigma2
+  # Get Sigma2 (prior covariance across cell types)
+  Sigma2_est <- as.matrix(object@cell_type_hierarchy$sigma2)
+  if (is.null(rownames(Sigma2_est)) || is.null(colnames(Sigma2_est))) {
+    stop("Sigma2 must have cell type row/column names.")
+  }
+  missing_ct <- setdiff(celltypes_order, rownames(Sigma2_est))
+  if (length(missing_ct) > 0) {
+    stop("Cell types in aggregated data missing from Sigma2: ",
+         paste(missing_ct, collapse = ", "))
+  }
+  Sigma2_sqrt <- symmetric_sqrt(Sigma2_est[celltypes_order, celltypes_order,
+                                           drop = FALSE])
+
+  # Parse peak coordinates once (instead of once per gene)
+  peak_coords <- parse_peak_coordinates(rownames(data_atac))
+  if (all(is.na(peak_coords$chr))) {
+    stop("Could not parse ATAC peak names; expected 'chr_start_end' or ",
+         "'chr-start-end'.")
+  }
 
   # Prepare gene information
   gene_annotation <- object@gene_annotation
@@ -78,30 +96,9 @@ RunBayesCNet <- function(object, window = 250000, regularization = 1e-6,
   object@parameters$inference_regularization <- regularization
   object@parameters$inference_cores <- cores
 
-  # Run inference
-  if (cores > 1) {
-    # Parallel processing
-    if (verbose) message("Running parallel inference...")
-
-    # Set up parallel backend
-    cl <- parallel::makeCluster(cores)
-    on.exit(parallel::stopCluster(cl))
-
-    # Export required objects and functions
-    parallel::clusterExport(cl, c("data_rna", "data_atac", "cell_types_vector",
-                                  "Sigma2_est", "gene_info", "window",
-                                  "regularization", "process_gene_inference",
-                                  "find_overlapping_coordinates"),
-                            envir = environment())
-
-    # Load required packages on workers
-    parallel::clusterEvalQ(cl, {
-      library(Matrix)
-      library(expm)
-    })
-
-    # Run parallel inference
-    results_list <- parallel::parLapply(cl, 1:nrow(gene_info), function(i) {
+  # Per-gene worker; failures are recorded instead of aborting the whole run
+  run_gene <- function(i) {
+    tryCatch(
       process_gene_inference(
         gene_idx = i,
         gene_info = gene_info,
@@ -110,37 +107,66 @@ RunBayesCNet <- function(object, window = 250000, regularization = 1e-6,
         cell_types_vector = cell_types_vector,
         Sigma2_est = Sigma2_est,
         window = window,
-        regularization = regularization
-      )
-    })
+        regularization = regularization,
+        peak_coords = peak_coords,
+        Sigma2_sqrt = Sigma2_sqrt
+      ),
+      error = function(e) structure(conditionMessage(e), class = "gene_error")
+    )
+  }
+
+  # Run inference
+  if (cores > 1) {
+    if (verbose) message("Running parallel inference...")
+
+    if (.Platform$OS.type == "unix") {
+      # Forked workers share memory; nothing needs to be serialized
+      results_list <- parallel::mclapply(seq_len(nrow(gene_info)), run_gene,
+                                         mc.cores = cores)
+    } else {
+      cl <- parallel::makeCluster(cores)
+      on.exit(parallel::stopCluster(cl), add = TRUE)
+      parallel::clusterEvalQ(cl, library(BayesCNet))
+      # Only ship what the worker needs (not the full BayesCNet object)
+      worker_env <- new.env(parent = asNamespace("BayesCNet"))
+      for (nm in c("gene_info", "data_rna", "data_atac", "cell_types_vector",
+                   "Sigma2_est", "window", "regularization", "peak_coords",
+                   "Sigma2_sqrt")) {
+        assign(nm, get(nm), envir = worker_env)
+      }
+      environment(run_gene) <- worker_env
+      results_list <- parallel::parLapply(cl, seq_len(nrow(gene_info)),
+                                          run_gene)
+    }
 
   } else {
     # Sequential processing with progress bar
     if (verbose) {
-      pb <- txtProgressBar(min = 0, max = nrow(gene_info), style = 3)
+      pb <- utils::txtProgressBar(min = 0, max = nrow(gene_info), style = 3)
     }
 
-    results_list <- list()
-    for (i in 1:nrow(gene_info)) {
-      if (verbose) setTxtProgressBar(pb, i)
-
-      results_list[[i]] <- process_gene_inference(
-        gene_idx = i,
-        gene_info = gene_info,
-        data_rna = data_rna,
-        data_atac = data_atac,
-        cell_types_vector = cell_types_vector,
-        Sigma2_est = Sigma2_est,
-        window = window,
-        regularization = regularization
-      )
+    results_list <- vector("list", nrow(gene_info))
+    for (i in seq_len(nrow(gene_info))) {
+      if (verbose) utils::setTxtProgressBar(pb, i)
+      results_list[[i]] <- run_gene(i)
     }
 
     if (verbose) close(pb)
   }
 
+  # Report genes that failed
+  failed <- vapply(results_list, function(x) inherits(x, "gene_error") ||
+                     inherits(x, "try-error"), logical(1))
+  if (any(failed)) {
+    warning(sum(failed), " gene(s) failed during inference and were skipped: ",
+            paste(utils::head(gene_info$gene[failed], 10), collapse = ", "),
+            if (sum(failed) > 10) ", ..." else "",
+            "\n  First error: ", as.character(results_list[[which(failed)[1]]]))
+    results_list[failed] <- list(NULL)
+  }
+
   # Combine results
-  results_list <- results_list[!sapply(results_list, is.null)]
+  results_list <- results_list[!vapply(results_list, is.null, logical(1))]
 
   if (length(results_list) == 0) {
     stop("No valid results obtained from inference")
@@ -169,7 +195,8 @@ RunBayesCNet <- function(object, window = 250000, regularization = 1e-6,
 #'
 #' @param object A BayesCNet object with completed inference
 #' @param celltype Cell type name
-#' @param min_importance Minimum importance score threshold (default: NULL)
+#' @param min_importance Minimum importance score threshold (default: NULL).
+#'   The score is signed (Pmean / Pvar); larger positive values are stronger.
 #' @param top_n Return top N connections (default: NULL, return all)
 #'
 #' @return Data frame with network connections for specified cell type

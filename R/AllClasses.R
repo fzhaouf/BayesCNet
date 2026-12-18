@@ -115,37 +115,42 @@ setMethod("show", "BayesCNet", function(object) {
 
   # Hierarchy
   if (length(object@cell_type_hierarchy) > 0) {
-    cat("  ✓ Cell type hierarchy defined (lambda =",
-        object@cell_type_hierarchy$lambda, ")\n")
+    if (identical(object@cell_type_hierarchy$method, "ot")) {
+      cat("  \u2713 Sigma2 estimated by optimal transport (lambda =",
+          signif(object@cell_type_hierarchy$lambda, 4), ")\n")
+    } else {
+      cat("  \u2713 Cell type hierarchy defined (lambda =",
+          object@cell_type_hierarchy$lambda, ")\n")
+    }
   } else {
-    cat("  ✗ Cell type hierarchy not defined\n")
+    cat("  \u2717 Cell type relationships (Sigma2) not defined\n")
   }
 
   # Gene annotation
   if (nrow(object@gene_annotation) > 0) {
-    cat("  ✓ Gene annotation added (", nrow(object@gene_annotation), " genes)\n")
+    cat("  \u2713 Gene annotation added (", nrow(object@gene_annotation), " genes)\n")
   } else {
-    cat("  ✗ Gene annotation not added\n")
+    cat("  \u2717 Gene annotation not added\n")
   }
 
   # Aggregation
   if (length(object@aggregated_data) > 0) {
-    cat("  ✓ Data aggregated (k =", object@aggregated_data$k_neighbors, ")\n")
+    cat("  \u2713 Data aggregated (k =", object@aggregated_data$k_neighbors, ")\n")
   } else {
-    cat("  ✗ Data not aggregated\n")
+    cat("  \u2717 Data not aggregated\n")
   }
 
   # Variable genes
   if (length(object@variable_genes) > 0) {
-    cat("  ✓ Variable genes selected (", length(object@variable_genes), " genes)\n")
+    cat("  \u2713 Variable genes selected (", length(object@variable_genes), " genes)\n")
   } else {
-    cat("  ✗ Variable genes not selected\n")
+    cat("  \u2717 Variable genes not selected\n")
   }
 
   # Inference
   if (nrow(object@inference_results) > 0) {
     cat("\nInference:\n")
-    cat("  ✓ Complete -", nrow(object@inference_results), "connections found\n")
+    cat("  \u2713 Complete -", nrow(object@inference_results), "connections found\n")
     n_celltypes <- length(unique(object@inference_results$CellType))
     n_genes <- length(unique(object@inference_results$Gene))
     cat("  ", n_celltypes, "cell types,", n_genes, "genes analyzed\n")

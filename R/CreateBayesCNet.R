@@ -36,12 +36,12 @@ CreateBayesCNet <- function(
 
   # Extract RNA data
   message("Extracting RNA data...")
-  rna_counts <- GetAssayData(seurat_object, assay = rna_assay, slot = "counts")
+  rna_counts <- Seurat::GetAssayData(seurat_object, assay = rna_assay, slot = "counts")
   rna_counts <- as.matrix(rna_counts)
 
   # Extract ATAC data
   message("Extracting ATAC data...")
-  atac_counts <- GetAssayData(seurat_object, assay = atac_assay, slot = "counts")
+  atac_counts <- Seurat::GetAssayData(seurat_object, assay = atac_assay, slot = "counts")
   atac_counts <- as.matrix(atac_counts)
 
   # Validate dimensions
@@ -56,7 +56,7 @@ CreateBayesCNet <- function(
   if (!cell_type_col %in% colnames(cell_metadata)) {
     # Try to use Idents if cell type column not found
     warning("Cell type column '", cell_type_col, "' not found. Using Idents()")
-    cell_metadata$cell_type <- as.character(Idents(seurat_object))
+    cell_metadata$cell_type <- as.character(Seurat::Idents(seurat_object))
   } else {
     cell_metadata$cell_type <- as.character(cell_metadata[[cell_type_col]])
   }
@@ -104,7 +104,7 @@ CreateBayesCNet <- function(
   }
 
   # Create BayesCNet object
-  object <- new("BayesCNet",
+  object <- methods::new("BayesCNet",
                 RNA = rna_counts,
                 ATAC = atac_counts,
                 cell_metadata = cell_metadata,
@@ -168,7 +168,7 @@ CreateBayesCNetFromMatrices <- function(
   }
 
   # Create object
-  object <- new("BayesCNet",
+  object <- methods::new("BayesCNet",
                 RNA = rna_matrix,
                 ATAC = atac_matrix,
                 cell_metadata = cell_metadata,
@@ -178,10 +178,10 @@ CreateBayesCNetFromMatrices <- function(
   message("Computing cell embeddings...")
 
   # Create temporary Seurat object
-  temp_seurat <- CreateSeuratObject(counts = rna_matrix, project = project_name)
-  temp_seurat[["ATAC"]] <- CreateAssayObject(counts = atac_matrix)
+  temp_seurat <- Seurat::CreateSeuratObject(counts = rna_matrix, project = project_name)
+  temp_seurat[["ATAC"]] <- Seurat::CreateAssayObject(counts = atac_matrix)
   temp_seurat@meta.data$cell_type <- cell_metadata$cell_type
-  Idents(temp_seurat) <- cell_metadata$cell_type
+  Seurat::Idents(temp_seurat) <- cell_metadata$cell_type
 
   # Check modalities
   has_rna <- nrow(rna_matrix) > 0 && ncol(rna_matrix) > 0
@@ -191,27 +191,27 @@ CreateBayesCNetFromMatrices <- function(
     message("  Running WNN workflow for RNA+ATAC...")
 
     # Process RNA
-    DefaultAssay(temp_seurat) <- "RNA"
-    temp_seurat <- NormalizeData(temp_seurat, verbose = FALSE)
-    temp_seurat <- FindVariableFeatures(temp_seurat, verbose = FALSE)
-    temp_seurat <- ScaleData(temp_seurat, verbose = FALSE)
-    temp_seurat <- RunPCA(temp_seurat, verbose = FALSE)
+    Seurat::DefaultAssay(temp_seurat) <- "RNA"
+    temp_seurat <- Seurat::NormalizeData(temp_seurat, verbose = FALSE)
+    temp_seurat <- Seurat::FindVariableFeatures(temp_seurat, verbose = FALSE)
+    temp_seurat <- Seurat::ScaleData(temp_seurat, verbose = FALSE)
+    temp_seurat <- Seurat::RunPCA(temp_seurat, verbose = FALSE)
 
     # Process ATAC
-    DefaultAssay(temp_seurat) <- "ATAC"
-    temp_seurat <- RunTFIDF(temp_seurat)
-    temp_seurat <- FindTopFeatures(temp_seurat, min.cutoff = 'q0')
-    temp_seurat <- RunSVD(temp_seurat)
+    Seurat::DefaultAssay(temp_seurat) <- "ATAC"
+    temp_seurat <- Signac::RunTFIDF(temp_seurat)
+    temp_seurat <- Signac::FindTopFeatures(temp_seurat, min.cutoff = 'q0')
+    temp_seurat <- Signac::RunSVD(temp_seurat)
 
     # Run WNN
-    temp_seurat <- FindMultiModalNeighbors(
+    temp_seurat <- Seurat::FindMultiModalNeighbors(
       temp_seurat,
       reduction.list = list("pca", "lsi"),
       dims.list = list(1:30, 2:30),
       verbose = FALSE
     )
 
-    temp_seurat <- RunUMAP(
+    temp_seurat <- Seurat::RunUMAP(
       temp_seurat,
       nn.name = "weighted.nn",
       reduction.name = "wnn.umap",

@@ -16,7 +16,8 @@ GetCellTypeSpecificNetwork(
 
 \item{celltype}{Cell type name}
 
-\item{min_importance}{Minimum importance score threshold (default: NULL)}
+\item{min_importance}{Minimum importance score threshold (default: NULL).
+The score is signed (Pmean / Pvar); larger positive values are stronger.}
 
 \item{top_n}{Return top N connections (default: NULL, return all)}
 }

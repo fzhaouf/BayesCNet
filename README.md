@@ -7,6 +7,13 @@
 
 BayesCNet infers cell-type-specific gene regulatory networks from paired single-cell RNA-seq and ATAC-seq data. It uses a hierarchical Bayesian framework that leverages cell type relationships to improve network inference accuracy.
 
+Cell type relationships enter the model through a covariance matrix `Sigma2`, which can be specified in two ways:
+
+| Approach | Function | When to use |
+|---|---|---|
+| **Cell type hierarchy** (knowledge-based) | `AddCellTypeHierarchy()` | A cell ontology or lineage tree is available. `Sigma2` comes from the regularised graph Laplacian of the tree, with exponential decay over path distance. |
+| **Empirical optimal transport** (data-driven) | `EstimateSigma2OT()` | No hierarchy is available. `Sigma2` comes from the 2-Wasserstein distances between cell types in PCA space, with an exponential kernel. |
+
 <img src="inst/figures/fig2B.png" alt="BayesCNet Downstream Analysis" width="90%" />
 
 The inferred cell-type-specific cis-regulatory networks support downstream analyses, including: Heritability enrichment analysis using stratified linkage disequilibrium score regression (S-LDSC); TF–gene network construction, where transcription factors are connected to target genes through predicted enhancer elements, integrating motif binding predictions and TF expression.
@@ -54,8 +61,13 @@ bcnet <- CreateBayesCNet(pbmc_subset, cell_type_col = "celltype")
 # cell_meta$cell_type <- cell_meta$celltype
 # bcnet <- CreateBayesCNetFromMatrices(rna_counts, atac_counts, cell_meta)
 
-# Step 2: Define cell type hierarchy
-# Using full PBMC hierarchy
+# Step 2: Define cell type relationships (Sigma2), choosing ONE of two options
+#
+# Option A: cell type hierarchy (knowledge-based), shown here.
+# Option B: empirical optimal transport (data-driven). It uses metacells, so
+#           run EstimateSigma2OT() after Step 4 instead (see Step 4b).
+#
+# Option A, using the full PBMC hierarchy
 edges <- c("HSPC", "Monocytes",
            "HSPC", "T Cells",
            "HSPC", "B Cells",
@@ -107,6 +119,10 @@ bcnet <- AddGeneAnnotation(bcnet, gene_annotation)
 # Step 4: Aggregate cells into metacells
 bcnet <- AggregateByKNN(bcnet, k = 50, max_overlap = 0.8)
 
+# Step 4b (Option B only): estimate Sigma2 from the data by optimal transport
+# instead of using AddCellTypeHierarchy() in Step 2
+# bcnet <- EstimateSigma2OT(bcnet, assay = "rna", n_pcs = 10)
+
 # Step 5: Select variable genes
 # Method 1: Find cell type markers
 bcnet <- AddVariableGenes(bcnet, 
@@ -132,6 +148,44 @@ bcnet <- RunBayesCNet(bcnet,
                      cores = 1,        # Increase for real analysis
                      verbose = TRUE)
 ```
+
+### Option B in Detail: Estimate Sigma2 with Optimal Transport
+
+When biological knowledge of cell type relationships (e.g. a cell ontology or
+lineage tree) is not available, `EstimateSigma2OT()` estimates the cell type
+covariance `Sigma2` directly from the data and replaces Step 2:
+
+1. Metacells are projected onto the top `n_pcs` principal components
+   (of log-transformed aggregated RNA or ATAC).
+2. Pairwise distances between cell types are empirical 2-Wasserstein
+   distances, computed by exact optimal transport between their metacell
+   point clouds.
+3. Distances are converted with an exponential kernel,
+   `Sigma2[i, j] = exp(-d_OT(i, j) / lambda)`, where `lambda` defaults to the
+   median pairwise distance.
+
+```r
+bcnet <- CreateBayesCNet(pbmc_subset, cell_type_col = "celltype")
+bcnet <- AddGeneAnnotation(bcnet, gene_annotation)
+bcnet <- AggregateByKNN(bcnet, k = 50, max_overlap = 0.8)
+
+# Estimate Sigma2 from aggregated RNA (or assay = "atac")
+bcnet <- EstimateSigma2OT(bcnet, assay = "rna", n_pcs = 10)
+bcnet@cell_type_hierarchy$sigma2        # estimated cell type covariance
+bcnet@cell_type_hierarchy$ot_distance   # pairwise Wasserstein distances
+
+# Alternatively, use a single-cell embedding (e.g. PCA or WNN), cells as columns.
+# Large cell types are subsampled (max_samples_per_type) to keep OT fast.
+# bcnet <- EstimateSigma2OT(bcnet,
+#                           data = t(Embeddings(pbmc_subset, "pca")[, 1:30]),
+#                           cell_types = pbmc_subset$celltype)
+
+bcnet <- AddVariableGenes(bcnet, method = "markers")
+bcnet <- RunBayesCNet(bcnet, window = 250000)
+```
+
+`EstimateSigma2OT()` requires the `transport` package
+(`install.packages("transport")`).
 
 ### Analyze Results
 
@@ -171,7 +225,8 @@ bcnet <- RunBayesCNet(bcnet,
 - `CreateBayesCNetFromMatrices()` - Create from count matrices
 
 ### Data Preparation
-- `AddCellTypeHierarchy()` - Define cell type relationships
+- `AddCellTypeHierarchy()` - Define cell type relationships from a known hierarchy
+- `EstimateSigma2OT()` - Estimate cell type relationships from data via optimal transport
 - `AddGeneAnnotation()` - Add gene TSS information
 - `AggregateByKNN()` - Create metacells
 - `AddVariableGenes()` - Select genes for analysis
@@ -192,13 +247,13 @@ bcnet <- RunBayesCNet(bcnet,
 The results data frame contains:
 - **CellType**: Cell type for this connection
 - **Gene**: Target gene being regulated
-- **Peak1**: Promoter region
+- **Peak1**: Promoter peak (the peak overlapping TSS ± 500 bp; if none or several overlap, the region itself)
 - **Peak2**: Enhancer region
 - **Pmean**: Posterior mean of regulatory coefficient
 - **Pvar**: Posterior variance (uncertainty)
-- **Importance**: Importance score
+- **Importance**: Bayesian importance score, `Pmean / Pvar`
 
-Higher importance scores indicate stronger, more confident regulatory connections.
+The importance score is signed. Larger positive scores mean stronger evidence for an enhancer–gene linkage.
 
 ## Requirements
 

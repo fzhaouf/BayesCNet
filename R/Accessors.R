@@ -108,7 +108,8 @@ IsReadyForInference <- function(object) {
 
   if (length(object@cell_type_hierarchy) == 0) {
     ready <- FALSE
-    messages <- c(messages, "Cell type hierarchy not defined")
+    messages <- c(messages, paste("Cell type relationships (Sigma2) not defined:",
+                                  "run AddCellTypeHierarchy() or EstimateSigma2OT()"))
   }
 
   if (nrow(object@gene_annotation) == 0) {

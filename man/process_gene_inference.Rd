@@ -12,7 +12,12 @@ process_gene_inference(
   cell_types_vector,
   Sigma2_est,
   window = 250000,
-  regularization = 1e-06
+  regularization = 1e-06,
+  peak_coords = NULL,
+  Sigma2_sqrt = NULL,
+  alpha_0 = 1,
+  b_0 = 1,
+  promoter_window = 500
 )
 }
 \arguments{
@@ -31,11 +36,33 @@ process_gene_inference(
 \item{window}{Regulatory window size}
 
 \item{regularization}{Regularization parameter}
+
+\item{peak_coords}{Optional pre-parsed coordinates of \code{rownames(data_atac)}}
+
+\item{Sigma2_sqrt}{Optional precomputed symmetric square root of
+\code{Sigma2_est} (already ordered by cell type)}
+
+\item{alpha_0, b_0}{Inverse-gamma hyperparameters (default 1, 1)}
+
+\item{promoter_window}{Half-width (bp) of the promoter region centred on
+the TSS (default 500, i.e. TSS +/- 500 bp). A peak overlapping it is
+used as the promoter (Peak1) and excluded from candidate enhancers.}
 }
 \value{
 Data frame with inference results
 }
 \description{
-Process a single gene for Bayesian inference
+Implements the conjugate normal-inverse-gamma model of BayesCNet
+(Supplementary Notes, Zhao et al.):
+\deqn{Y = \tilde{X} g + E,\quad \tilde{X} = X(\Sigma_2^{1/2} \otimes I_P)}
+\deqn{g | \sigma^2 \sim N(0, \sigma^2 (I_C \otimes \Sigma_1)),\quad
+      \sigma^2 \sim IG(\alpha_0/2, b_0/2)}
+with \eqn{\Sigma_1 = w (Z^T Z + \lambda I_P)^{-1}} (empirical g-prior,
+\eqn{w} from the SURE-type weight) and posterior
+\eqn{V_n = (V_0^{-1} + \tilde{X}^T \tilde{X})^{-1}},
+\eqn{g_n = V_n \tilde{X}^T Y},
+\eqn{\sigma^2_n = b_n / (\alpha_n - 2)}. The importance score is the
+posterior mean divided by the posterior variance (signed; larger positive
+values indicate stronger evidence for an enhancer-gene linkage).
 }
 \keyword{internal}

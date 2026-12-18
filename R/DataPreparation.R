@@ -5,6 +5,8 @@
 #' @param lambda Decay parameter for tree-based distance (default: 1.0)
 #'
 #' @return Updated BayesCNet object with hierarchy
+#' @seealso \code{\link{EstimateSigma2OT}} to estimate Sigma2 from data when
+#'   no hierarchy is available
 #' @export
 #'
 #' @examples
@@ -32,7 +34,7 @@ AddCellTypeHierarchy <- function(object, edges, lambda = 1.0) {
 
   # Create graph from edges
   message("Building cell type hierarchy...")
-  g <- igraph::graph(edges, directed = TRUE)
+  g <- igraph::make_graph(edges, directed = TRUE)
 
   # Get all cell types in hierarchy
   hierarchy_cell_types <- unique(c(edges))
@@ -45,7 +47,7 @@ AddCellTypeHierarchy <- function(object, edges, lambda = 1.0) {
   }
 
   # Compute distance matrix using shortest paths
-  dist_matrix <- igraph::shortest.paths(g, mode = "all")
+  dist_matrix <- igraph::distances(g, mode = "all")
 
   # Apply exponential decay to create weighted adjacency
   adjacency_matrix <- exp(-lambda * dist_matrix)
@@ -70,6 +72,7 @@ AddCellTypeHierarchy <- function(object, edges, lambda = 1.0) {
 
   # Store in object
   object@cell_type_hierarchy <- list(
+    method = "hierarchy",
     graph = g,
     adjacency = adjacency_matrix,
     laplacian = laplacian,
@@ -79,6 +82,7 @@ AddCellTypeHierarchy <- function(object, edges, lambda = 1.0) {
   )
 
   object@parameters$hierarchy_lambda <- lambda
+  object@parameters$sigma2_method <- "hierarchy"
 
   message("Cell type hierarchy added successfully")
   message("  ", length(data_cell_types), " cell types in hierarchy")
@@ -344,15 +348,15 @@ AddVariableGenes <- function(object, method = "markers", genes = NULL,
     message("Finding cell type marker genes...")
 
     # Create temporary Seurat object
-    temp_seurat <- CreateSeuratObject(counts = object@RNA)
+    temp_seurat <- Seurat::CreateSeuratObject(counts = object@RNA)
     temp_seurat@meta.data$cell_type <- object@cell_metadata$cell_type
-    Idents(temp_seurat) <- object@cell_metadata$cell_type
+    Seurat::Idents(temp_seurat) <- object@cell_metadata$cell_type
 
     # Normalize
-    temp_seurat <- NormalizeData(temp_seurat, verbose = FALSE)
+    temp_seurat <- Seurat::NormalizeData(temp_seurat, verbose = FALSE)
 
     # Find markers
-    markers <- FindAllMarkers(temp_seurat,
+    markers <- Seurat::FindAllMarkers(temp_seurat,
                               only.pos = TRUE,
                               min.pct = min.pct,
                               logfc.threshold = logfc.threshold,

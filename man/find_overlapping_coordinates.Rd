@@ -4,12 +4,15 @@
 \alias{find_overlapping_coordinates}
 \title{Find overlapping genomic coordinates}
 \usage{
-find_overlapping_coordinates(peak_list, target_region)
+find_overlapping_coordinates(peak_list, target_region, peak_coords = NULL)
 }
 \arguments{
 \item{peak_list}{Character vector of peaks in format "chr_start_end"}
 
 \item{target_region}{Target region in same format}
+
+\item{peak_coords}{Optional pre-parsed coordinates of \code{peak_list}
+(output of \code{parse_peak_coordinates}); avoids re-parsing per gene.}
 }
 \value{
 Character vector of overlapping peaks
