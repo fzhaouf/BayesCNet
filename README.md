@@ -27,8 +27,12 @@ library(BayesCNet)
 
 # Download demo PBMC data (hosted separately due to size)
 # This subset contains 4 cell types: CD16 Mono, CD4 TEM, CD8 TEM_1, Naive B
-download.file("https://www.dropbox.com/scl/fi/ixdlcc1qkodtb3yy28zsu/pbmc_demo.rds?rlkey=aoxo00ckfnqddfwgx89g93l71&dl=0",
-              "pbmc_demo.rds")
+download.file(
+  "https://github.com/fzhaouf/BayesCNet/releases/download/data-v1.0/pbmc_demo.rds",
+  "pbmc_demo.rds",
+  mode = "wb"
+)
+
 pbmc_subset <- readRDS("pbmc_demo.rds")  # loads pbmc_subset object
 
 # Check the data
