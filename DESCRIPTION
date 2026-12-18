@@ -1,7 +1,7 @@
 Package: BayesCNet
 Type: Package
 Title: Hierarchical Bayesian Inference of Cell Type-Specific Regulatory Networks
-Version: 0.1.0
+Version: 1.1
 Authors@R: c(
     person("Fengdi", "Zhao", email = "fengdizhao@ufl.edu", 
            role = c("aut", "cre"))
