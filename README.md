@@ -2,6 +2,12 @@
 
 **B**ayesian **C**ell-type-specific **Net**work Inference from Single-cell Multi-omics Data
 
+[![DOI](https://img.shields.io/badge/DOI-10.1093%2Fnar%2Fgkag1310-blue)](https://doi.org/10.1093/nar/gkag1310)
+
+> **Now published in *Nucleic Acids Research*:**
+>
+> Fengdi Zhao, Arkaprava Roy, Weijia Jin, Leeana D Peters, Todd M Brusko, Qing Lu, Karyn A Esser, Ramon Sun, Li Chen, BayesCNet: Bayesian inference for cell type–specific regulatory networks from single-cell multiome data, *Nucleic Acids Research*, Volume 54, Issue 22, 11 December 2026, gkag1310, [https://doi.org/10.1093/nar/gkag1310](https://doi.org/10.1093/nar/gkag1310)
+
 ## Overview
 <img src="inst/figures/fig2A.png" alt="BayesCNet Overview" width="90%" />
 
@@ -266,6 +272,22 @@ The importance score is signed. Larger positive scores mean stronger evidence fo
 ## Citation
 
 If you use BayesCNet, please cite:
+
+> Fengdi Zhao, Arkaprava Roy, Weijia Jin, Leeana D Peters, Todd M Brusko, Qing Lu, Karyn A Esser, Ramon Sun, Li Chen, BayesCNet: Bayesian inference for cell type–specific regulatory networks from single-cell multiome data, *Nucleic Acids Research*, Volume 54, Issue 22, 11 December 2026, gkag1310, [https://doi.org/10.1093/nar/gkag1310](https://doi.org/10.1093/nar/gkag1310)
+
+```bibtex
+@article{zhao2026bayescnet,
+  title   = {{BayesCNet}: Bayesian inference for cell type-specific regulatory networks from single-cell multiome data},
+  author  = {Zhao, Fengdi and Roy, Arkaprava and Jin, Weijia and Peters, Leeana D. and Brusko, Todd M. and Lu, Qing and Esser, Karyn A. and Sun, Ramon and Chen, Li},
+  journal = {Nucleic Acids Research},
+  volume  = {54},
+  number  = {22},
+  pages   = {gkag1310},
+  year    = {2026},
+  month   = dec,
+  doi     = {10.1093/nar/gkag1310}
+}
+```
 
 ## Issues and Support
 
